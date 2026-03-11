@@ -1,0 +1,51 @@
+syntax = "proto3";
+
+package proto;
+
+
+service ServerService {
+  rpc DownloadResult(stream FileMessage) returns (stream FileTransferAck);
+  rpc SendJobFile(stream FileTransferAck) returns (stream FileMessage);
+  rpc ClientPollForWork(RegisterRequest) returns (JobAssignment);
+  rpc RegisterClient(RegisterRequest) returns (RegisterResponse);
+}
+message FileMessage {
+  int64 job_id = 1;
+  string ip = 2;
+  optional string error_message = 3;
+  oneof payload {
+    FileChunk chunk = 4;
+    ControlMessage control = 5;
+  }
+}
+
+message FileChunk {
+  string file_name = 1;
+  int64 offset = 2;
+  bytes data = 3;
+  bool eof = 4;
+}
+
+message ControlMessage {
+  string file_name = 1;
+  string command = 2;
+}
+
+message FileTransferAck {
+  int64 job_id = 1;
+  int64 received_offset = 2;
+  bool success = 3;
+  optional  string error_message = 4;
+}
+
+message JobAssignment{
+  bool has_work = 1;
+  optional int64 job_id = 2;
+}
+
+message RegisterRequest{
+  string ip = 1;
+}
+message RegisterResponse{
+  bool registered = 1;
+}
