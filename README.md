@@ -62,6 +62,13 @@ A typical DBH setup requires:
 
 ----------
 
+## Installation
+
+1. Clone the repository: **git clone**
+2. Install dependencies: **pip install -r requirements.txt** or create a virtual environment and install the
+   dependencies there
+3. Configure the **.env file** for the worker example is provided in **.env.example**(must be named **worker.env**)
+
 ## Starting DBH
 
 Run the Server: **python -m compute_service.server**
@@ -74,7 +81,7 @@ Add jobs to the queue on the cli of the Server in this format:
 
 Example:**add "Fast 1080p30" /path/to/input/file.mp4 /path/to/outputdir/**
 
-**Note:** add "" around presets with spaces in their name
+**Note:** add "" around paths with spaces in them
 
 ## Important Notes
 
