@@ -4,6 +4,7 @@ import traceback
 
 import grpc
 
+from compute_service.log.custom_logger import CustomLogger
 from compute_service.models.client import Client
 from compute_service.proto import grpc_calls_pb2_grpc, grpc_calls_pb2
 from zeroconf import Zeroconf, ServiceInfo
@@ -18,6 +19,7 @@ import shlex
 
 class Server(grpc_calls_pb2_grpc.ServerServiceServicer):
     def __init__(self, chunk_size: int):
+        self.logger = CustomLogger()
         self.chunk_size = chunk_size | (1024 * 1024)  # default to 1MB if not set
         self.work_id_counter: int = 0
         self.client_id_counter: int = 0
@@ -32,19 +34,19 @@ class Server(grpc_calls_pb2_grpc.ServerServiceServicer):
 
     def start_dbh(self, port: int, simultaneous_grpc_calls: int) -> grpc.Server:
         if self.server is not None:
-            print("Server is already running.")
+            self.logger.info("Cant create server, server is already running.")
             return self.server
 
         self.simultaneous_grpc_calls = simultaneous_grpc_calls
         self.server = grpc.server(futures.ThreadPoolExecutor(max_workers=simultaneous_grpc_calls))
         grpc_calls_pb2_grpc.add_ServerServiceServicer_to_server(
             self, self.server)
+        self.logger.info(f"Starting server on port {port} with max {simultaneous_grpc_calls} simultaneous calls.")
         self.server.add_insecure_port(f"[::]:{port}")
 
         self.start_service_announcement(port)  # start DNS-SD service announcement in a separate thread
         self.server.start()
-
-        print(f"Server started on port {port}.")
+        self.logger.info(f"Server started on port {port}.")
 
         return self.server
 
@@ -52,7 +54,7 @@ class Server(grpc_calls_pb2_grpc.ServerServiceServicer):
         if self.server is not None:
             self.server.stop(5)
             self.stop_service_announcement()
-            print("Server stopped.")
+            self.logger.info(f"Server stopped.")
 
     def start_service_announcement(self, port: int) -> None:
         self.mdns_info = ServiceInfo("_grpc._tcp.local.",
@@ -62,23 +64,23 @@ class Server(grpc_calls_pb2_grpc.ServerServiceServicer):
                                      server="DBH_Server.local.")
         self.zeroconf = Zeroconf()
         self.zeroconf.register_service(self.mdns_info)
-        print("Service announced via MDNS.")
+        self.logger.info("Service announced via MDNS.")
 
     def stop_service_announcement(self) -> None:
         if self.zeroconf is not None and self.mdns_info is not None:
             self.zeroconf.unregister_service(self.mdns_info)
             self.zeroconf.close()
-            print("Service announcement stopped.")
+            self.logger.info("Service announcement stopped.")
 
     def create_work(self, work_preset: str, payload: str, result_location: str) -> bool:  # payload -> file path of film
         if not os.path.isfile(work_preset):
-            print(f"Preset-File not found: {work_preset}")
+            self.logger.warning(f"Preset-File not found: {work_preset}")
             return False
         if not os.path.isfile(payload):
-            print(f"Payload-File not found: {payload}")
+            self.logger.warning(f"Payload-File not found: {payload}")
             return False
         if not os.path.isdir(result_location):
-            print(f"Output-dir not found: {result_location}")
+            self.logger.warning(f"Output-dir not found: {result_location}")
             return False
 
         with self.lock:
@@ -86,7 +88,7 @@ class Server(grpc_calls_pb2_grpc.ServerServiceServicer):
             file_name = os.path.basename(payload)
             work = Work(self.work_id_counter, work_preset, payload, file_name, result_location)
             self.work_queue.put(work)
-            print(f"Work #{self.work_id_counter} added: {file_name}")
+            self.logger.info(f"Work #{self.work_id_counter} added: {file_name}")
             return True
 
     ###############
