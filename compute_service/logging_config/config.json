@@ -17,20 +17,35 @@
       "formatter": "simple",
       "stream": "ext://sys.stderr"
     },
-    "file": {
+    "file_server": {
       "class": "logging.handlers.RotatingFileHandler",
       "level": "DEBUG",
       "formatter": "detailed",
-      "filename": "compute_service.log",
+      "filename": "compute_service_server.log",
+      "maxBytes": 10485760,
+      "backupCount": 3
+    },
+    "file_client": {
+      "class": "logging.handlers.RotatingFileHandler",
+      "level": "DEBUG",
+      "formatter": "detailed",
+      "filename": "compute_service_client.log",
       "maxBytes": 10485760,
       "backupCount": 3
     }
   },
   "loggers": {
-    "root": {
+    "server": {
       "handlers": [
         "stderr",
-        "file"
+        "file_server"
+      ],
+      "level": "DEBUG"
+    },
+    "client": {
+      "handlers": [
+        "stderr",
+        "file_client"
       ],
       "level": "DEBUG"
     }

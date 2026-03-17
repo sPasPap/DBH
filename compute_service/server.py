@@ -4,7 +4,7 @@ import traceback
 
 import grpc
 
-from compute_service.log.custom_logger import CustomLogger
+from compute_service.log.custom_logger import CustomLogger, Type
 from compute_service.models.client import Client
 from compute_service.proto import grpc_calls_pb2_grpc, grpc_calls_pb2
 from zeroconf import Zeroconf, ServiceInfo
@@ -19,7 +19,7 @@ import shlex
 
 class Server(grpc_calls_pb2_grpc.ServerServiceServicer):
     def __init__(self, chunk_size: int):
-        self.logger = CustomLogger()
+        self.logger = CustomLogger(Type.SERVER)
         self.chunk_size = chunk_size | (1024 * 1024)  # default to 1MB if not set
         self.work_id_counter: int = 0
         self.client_id_counter: int = 0

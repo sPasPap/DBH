@@ -8,6 +8,8 @@ from time import sleep
 from subprocess import Popen, PIPE
 import grpc
 from zeroconf import Zeroconf
+
+from compute_service.log.custom_logger import CustomLogger, Type
 from compute_service.proto import grpc_calls_pb2_grpc, grpc_calls_pb2
 import queue
 from dotenv import load_dotenv
@@ -15,6 +17,7 @@ from dotenv import load_dotenv
 
 class Worker:
     def __init__(self):
+        self.logger = CustomLogger(Type.CLIENT)
         env_path = Path(__file__).parent / "env" / "worker.env"
         load_dotenv(env_path)
         self.file_save_dir = os.getenv("FILE_SAVE_DIR")
@@ -36,12 +39,12 @@ class Worker:
             if info is not None:
                 break
             else:
-                print(f"Server not found trying again in {delay} seconds")
+                self.logger.info(f"Server not found trying again in {delay} seconds")
                 sleep(delay)
 
         self.ip = socket.inet_ntoa(info.addresses[0])
         self.port = info.port
-        print(f"Found server at {self.ip}:{self.port}")
+        self.logger.info(f"Found server at {self.ip}:{self.port}")
         zero.close()
 
     def register(self, delay: int) -> None:
@@ -50,7 +53,7 @@ class Worker:
         self.stub = grpc_calls_pb2_grpc.ServerServiceStub(self.channel)
         id_object = self.stub.RegisterClient(grpc_calls_pb2.RegisterRequest(ip=self.ip),
                                              metadata=(("client-id", self.ip),))
-        print(f"Worker registered: {id_object.registered}")
+        self.logger.info(f"Worker successfully registered")
 
     def check_for_work(self) -> bool:
         if self.stub is not None:
@@ -62,7 +65,7 @@ class Worker:
 
     def get_work_file(self) -> tuple[str, str, dict[str, str]]:
         if self.stub is None or self.work_id is None:
-            print("No active job to download files for.")
+            self.logger.warning("No active job to download files for.")
             return "", "", {"": ""}
 
         os.makedirs(self.file_save_dir, exist_ok=True)
@@ -90,7 +93,7 @@ class Worker:
         try:
             for msg in response_stream:
                 if msg.error_message:
-                    print(f"Server error: {msg.error_message}")
+                    self.logger.error(f"Server error: {msg.error_message}")
                     break
 
                 if msg.HasField("control"):
@@ -130,18 +133,18 @@ class Worker:
             ack_queue.put(None)
 
         if file_path:
-            print(f"File saved to: {file_path}")
+            self.logger.info(f"File saved to: {file_path}")
         return command_file, file_path, preset_meta_data
 
     def compute(self):
         command, file_path, preset_meta_data = self.get_work_file()
         if not command or not file_path:
-            print("Failed to get command or file for computation.")
+            self.logger.error("Failed to get command or file for computation.")
             return
         self.output_save_location = (os.path.splitext(file_path)[0]
                                      + preset_meta_data["preset_file_extension"].
                                      replace("av_", "."))
-        print(f"Executing command: {command} on file: {file_path}")
+        self.logger.info(f"Executing command: {command} on file: {file_path}")
         process = Popen(
             ["HandBrakeCLI",
              "--preset-import-file", command,
@@ -198,15 +201,15 @@ class Worker:
                 thread.join(poll_interval)
                 output = self.stub.DownloadResult(self.send_computed_file())
             else:
-                print(f"No work assigned. Checking again in {poll_interval} seconds.")
+                self.logger.info(f"No work assigned. Checking again in {poll_interval} seconds.")
                 sleep(poll_interval)
 
     def reconnect(self, delay: int):
-        print("Attempting to reconnect to server...")
+        self.logger.info("Attempting to reconnect to server...")
         self.find_server(delay)
         self.channel = grpc.insecure_channel(self.ip + ":" + str(self.port))
         self.stub = grpc_calls_pb2_grpc.ServerServiceStub(self.channel)
-        print("Reconnected to server.")
+        self.logger.info("Reconnected to server.")
 
     def read_console_output(self):  # TODO make it write to log and send to server instead of printing
         while True:
