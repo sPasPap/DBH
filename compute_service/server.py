@@ -1,6 +1,5 @@
 import itertools
 import os
-import traceback
 
 import grpc
 

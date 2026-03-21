@@ -192,17 +192,25 @@ class Worker:
                 offset += len(data)
 
     def work_loop(self, poll_interval=30):
-        while True:
-            if self.check_for_work():
-                output = None
-                thread = Thread(target=self.compute, )
-                thread.start()
-                self.read_console_output()
-                thread.join(poll_interval)
-                output = self.stub.DownloadResult(self.send_computed_file())
+        try:
+            while True:
+                if self.check_for_work():
+                    output = None
+                    thread = Thread(target=self.compute, )
+                    thread.start()
+                    self.read_console_output()
+                    thread.join(poll_interval)
+                    output = self.stub.DownloadResult(self.send_computed_file())
+                else:
+                    self.logger.info(f"No work assigned. Checking again in {poll_interval} seconds.")
+                    sleep(poll_interval)
+        except grpc.RpcError as e:
+            if e.code() == grpc.StatusCode.UNAVAILABLE:
+                self.reconnect(5)
             else:
-                self.logger.info(f"No work assigned. Checking again in {poll_interval} seconds.")
-                sleep(poll_interval)
+                self.logger.error(f"Error: {e.code()} {e.details()}")
+                raise
+
 
     def reconnect(self, delay: int):
         self.logger.info("Attempting to reconnect to server...")
